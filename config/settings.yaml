@@ -16,12 +16,17 @@ skill:
 
 # スクリーンショット設定
 screenshot:
-  # Windows側パス（参考用）
-  windows_path: "C:\\Users\\{{USERNAME}}\\Pictures\\Screenshots"
-  # WSL側パス（実際に使用）
-  path: "/mnt/c/Users/{{USERNAME}}/Pictures/Screenshots"
+  # Macデフォルト
+  path: "/Users/{{USERNAME}}/Desktop"
+
 
 # ログ設定
 logging:
   level: info  # debug | info | warn | error
   path: "~/multi-agent-shogun/logs/"
+
+# エージェント種別マッピング
+# 指定がないIDはデフォルト(claude)になります
+agent_mapping:
+  ashigaru7: gemini
+  ashigaru8: codex

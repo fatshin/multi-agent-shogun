@@ -67,20 +67,23 @@ log_step "STEP 1: システム環境チェック"
 if [ -f /etc/os-release ]; then
     . /etc/os-release
     OS_NAME=$NAME
-    OS_VERSION=$VERSION_ID
-    log_info "OS: $OS_NAME $OS_VERSION"
+    log_info "OS: $OS_NAME"
+elif [[ "$OSTYPE" == "darwin"* ]]; then
+    OS_NAME="macOS"
+    log_info "OS: macOS"
 else
     OS_NAME="Unknown"
     log_warn "OS情報を取得できませんでした"
 fi
 
-# WSL チェック
-if grep -qi microsoft /proc/version 2>/dev/null; then
+# WSL/Mac チェック
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    log_info "環境: macOS (Native)"
+    IS_MAC=true
+elif grep -qi microsoft /proc/version 2>/dev/null; then
     log_info "環境: WSL (Windows Subsystem for Linux)"
-    IS_WSL=true
 else
-    log_info "環境: Native Linux"
-    IS_WSL=false
+    log_info "環境: Linux"
 fi
 
 RESULTS+=("システム環境: OK")
@@ -98,38 +101,25 @@ else
     log_warn "tmux がインストールされていません"
     echo ""
 
-    # Ubuntu/Debian系かチェック
-    if command -v apt-get &> /dev/null; then
-        read -p "  tmux をインストールしますか? [Y/n]: " REPLY
-        REPLY=${REPLY:-Y}
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
-            log_info "tmux をインストール中..."
-            sudo apt-get update -qq
-            sudo apt-get install -y tmux
-
-            if command -v tmux &> /dev/null; then
-                TMUX_VERSION=$(tmux -V | awk '{print $2}')
-                log_success "tmux インストール完了 (v$TMUX_VERSION)"
-                RESULTS+=("tmux: インストール完了 (v$TMUX_VERSION)")
-            else
-                log_error "tmux のインストールに失敗しました"
-                RESULTS+=("tmux: インストール失敗")
-                HAS_ERROR=true
-            fi
-        else
-            log_warn "tmux のインストールをスキップしました"
-            RESULTS+=("tmux: 未インストール (スキップ)")
-            HAS_ERROR=true
-        fi
+    # インストール試行
+    if command -v brew &> /dev/null; then
+        log_info "Homebrew を検出しました。tmux をインストールします..."
+        brew install tmux
+    elif command -v apt-get &> /dev/null; then
+        log_info "apt-get を検出しました。tmux をインストールします..."
+        sudo apt-get update -qq
+        sudo apt-get install -y tmux
     else
-        log_error "apt-get が見つかりません。手動で tmux をインストールしてください"
-        echo ""
-        echo "  インストール方法:"
-        echo "    Ubuntu/Debian: sudo apt-get install tmux"
-        echo "    Fedora:        sudo dnf install tmux"
-        echo "    macOS:         brew install tmux"
-        RESULTS+=("tmux: 未インストール (手動インストール必要)")
+        log_error "パッケージマネージャーが見つかりません。手動で tmux をインストールしてください。"
+        RESULTS+=("tmux: 未インストール")
         HAS_ERROR=true
+    fi
+    
+    # 再チェック
+    if command -v tmux &> /dev/null; then
+        TMUX_VERSION=$(tmux -V | awk '{print $2}')
+        log_success "tmux インストール完了 (v$TMUX_VERSION)"
+        RESULTS+=("tmux: インストール完了 (v$TMUX_VERSION)")
     fi
 fi
 
@@ -223,6 +213,30 @@ else
         RESULTS+=("Claude Code CLI: 未インストール (npm必要)")
         HAS_ERROR=true
     fi
+fi
+
+# ============================================================
+# STEP 4.5: Python依存関係のインストール
+# ============================================================
+log_step "STEP 4.5: Python依存関係のインストール"
+
+if [ -f "$SCRIPT_DIR/agents/requirements.txt" ]; then
+    log_info "Python依存関係をインストール中..."
+    if command -v pip3 &> /dev/null; then
+        if pip3 install -r "$SCRIPT_DIR/agents/requirements.txt"; then
+            log_success "Python依存関係のインストール完了"
+            RESULTS+=("Python Dependencies: OK")
+        else
+            log_warn "Python依存関係のインストールに失敗しました"
+            RESULTS+=("Python Dependencies: 失敗")
+            HAS_ERROR=true
+        fi
+    else
+        log_warn "pip3 が見つかりません (スキップ)"
+        RESULTS+=("Python Dependencies: pip3未検出")
+    fi
+else
+    log_info "agents/requirements.txt が見つかりません (スキップ)"
 fi
 
 # ============================================================
